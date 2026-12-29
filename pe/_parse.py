@@ -113,8 +113,64 @@ def _make_literal(s):
     return Literal(pe.unescape(s[1:-1]))
 
 
+def _class_tokens(s):
+    """Split character-class source into (text, escaped_hyphen) tokens."""
+    tokens = []
+    i = 0
+    n = len(s)
+    while i < n:
+        if s[i] == '\\' and i + 1 < n:
+            j = i + 1
+            if s[j] in 'tnvfr"\'[]\\-':
+                j += 1
+            elif s[j] in '01234567':
+                j += 1
+                for _ in range(2):
+                    if j < n and s[j] in '01234567':
+                        j += 1
+                    else:
+                        break
+            elif s[j] in 'xuU':
+                width = {'x': 2, 'u': 4, 'U': 8}[s[j]]
+                j += 1 + width
+            else:
+                j += 1
+            tok = s[i:j]
+            tokens.append((tok, tok == '\\-'))
+            i = j
+        else:
+            tokens.append((s[i], False))
+            i += 1
+    return tokens
+
+
 def _make_class(s):
-    return Class(pe.unescape(s))
+    # Decode escapes before splitting ranges so that an escaped hyphen
+    # (\-) stays a literal '-' instead of becoming a range separator.
+    tokens = []
+    for tok, escaped_hyphen in _class_tokens(s):
+        if escaped_hyphen:
+            tokens.append(('-', True))
+        elif tok.startswith('\\') and len(tok) > 1:
+            tokens.append((pe.unescape(tok), False))
+        else:
+            tokens.append((tok, False))
+
+    ranges = []
+    i = 0
+    n = len(tokens)
+    while i < n - 2:
+        mid, mid_escaped = tokens[i + 1]
+        if mid == '-' and not mid_escaped:
+            ranges.append((tokens[i][0], tokens[i + 2][0]))
+            i += 3
+        else:
+            ranges.append((tokens[i][0], None))
+            i += 1
+    while i < n:
+        ranges.append((tokens[i][0], None))
+        i += 1
+    return Class(ranges)
 
 
 def _make_quantified(primary, quantifier=None):
@@ -212,8 +268,16 @@ V.Char = Choice(
     Sequence('\\', Choice(V.Special, V.Octal, V.UTF8, V.UTF16, V.UTF32)),
     Sequence(Not('\\'), Dot())
 )
+V.ClassSpecial = Class('tnvfr"\'[]\\-')
+V.ClassChar = Choice(
+    Sequence('\\', Choice(V.ClassSpecial, V.Octal, V.UTF8, V.UTF16, V.UTF32)),
+    Sequence(Not('\\'), Dot())
+)
 V.RangeEndWarn = Literal(']')
-V.Range = Choice(Sequence(V.Char, '-', Choice(V.RangeEndWarn, V.Char)), V.Char)
+V.Range = Choice(
+    Sequence(V.ClassChar, '-', Choice(V.RangeEndWarn, V.ClassChar)),
+    V.ClassChar,
+)
 V.IdentStart = Class('a-zA-Z_')
 V.IdentCont = Class('a-zA-Z_0-9')
 V.Identifier = Sequence(
