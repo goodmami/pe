@@ -151,3 +151,15 @@ def test_loads_error():
         loads('A <- +"a"')
     with pytest.raises(GrammarError):
         loads('A <- "a"+*')
+
+
+def test_loads_class_escaped_hyphen():
+    # "\\-" is a literal hyphen, not a range separator (#62)
+    assert eloads(r'[a\-]') == Class([('a', None), ('-', None)])
+    assert eloads(r'[a\-z]') == Class([('a', None), ('-', None), ('z', None)])
+    assert eloads(r'[\-]') == Class([('-', None)])
+    assert eloads(r'[az\-]') == Class([('a', None), ('z', None), ('-', None)])
+    # an unescaped hyphen still forms a range
+    assert eloads('[a-z]') == Class([('a', 'z')])
+    # escaped hyphen can be a range endpoint
+    assert eloads(r'[a-\-]') == Class([('a', '-')])

@@ -64,8 +64,23 @@ def _format_class(defn: Definition, prev_op: Operator) -> str:
     def esc(s):
         return escape(s, ignore='"\'')
 
-    clsstr = ''.join(f'{esc(a)}-{esc(b)}' if b else esc(a)
-                     for a, b in defn.args[0])
+    pieces = []
+    ranges = defn.args[0]
+    for i, (a, b) in enumerate(ranges):
+        if b:
+            pieces.append(('range', f'{esc(a)}-{esc(b)}'))
+        elif a == '-':
+            # A bare '-' is literal only at the start or right after a range.
+            # Elsewhere write '\-' so the formatted class keeps its meaning.
+            first = i == 0
+            after_range = i > 0 and ranges[i - 1][1]
+            if first or after_range:
+                pieces.append(('lit', '-'))
+            else:
+                pieces.append(('lit', '\\-'))
+        else:
+            pieces.append(('lit', esc(a)))
+    clsstr = ''.join(text for _, text in pieces)
     if defn.args[1]:
         return f'''(![{clsstr}] .)'''
     else:
