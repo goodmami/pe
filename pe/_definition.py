@@ -1,4 +1,5 @@
 
+import re
 from typing import Dict, Tuple, Callable, Any
 
 from pe._constants import Operator
@@ -73,7 +74,16 @@ def _format_class(defn: Definition, prev_op: Operator) -> str:
 
 
 def _format_regex(defn: Definition, prev_op: Operator) -> str:
-    return f'`{defn.args[0]}`'  # temporary syntax
+    def esc(match):
+        value = match.group()
+        if value == r'\\':
+            return value
+        # re.escape prefixes literal whitespace with a backslash. Display
+        # each character once, without inserting it into the traceback.
+        return repr(value[-1])[1:-1]
+
+    pattern = re.sub(r'\\\\|\\?[\x00-\x20\x7f]', esc, defn.args[0])
+    return f'`{pattern}`'
 
 
 def _format_nonterminal(defn: Definition, prev_op: Operator) -> str:

@@ -2,6 +2,7 @@
 import pytest
 
 from pe._parse import loads
+from pe.operators import Regex
 
 patterns = [
     '.',
@@ -38,3 +39,9 @@ def test_format(pat):
     start, defmap = loads(pat)
     defn = defmap[start]
     assert str(defn) == pat
+
+
+def test_format_regex_controls():
+    assert str(Regex('a\x00b')) == r'`a\x00b`'
+    assert str(Regex(r'\s+\d+')) == r'`\s+\d+`'
+    assert str(Regex(r'\\ ')) == r'`\\ `'
