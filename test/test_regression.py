@@ -73,3 +73,11 @@ def test_regex_optimized_quantified_literal(parser):
     assert p.match("ababc", flags=pe.NONE).group(0) == "ababc"
     assert p.match("ac", flags=pe.NONE) is None
     assert p.match("abac", flags=pe.NONE) is None
+
+
+def test_parse_error_escapes_regex_whitespace():
+    parser = pe.compile('"a" [ \t\r\n] "b"', parser='packrat')
+    with pytest.raises(pe.ParseError) as error:
+        parser.match('ab')
+    assert str(error.value).endswith(r'ParseError: `a[ \t\r\n]b`')
+    assert parser.match('a\rb') is not None
